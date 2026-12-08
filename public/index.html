@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Via — Corridas em Boituva</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1f14">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="map"></div>
+<header>
+  <div class="logo">VIA<b>.</b> <small style="color:#bbf7d0">Boituva</small></div>
+  <nav class="tabs">
+    <button data-role="passenger" class="on">Passageiro</button>
+    <button data-role="driver">Motorista</button>
+    <button data-role="admin">Admin</button>
+  </nav>
+</header>
+
+<div id="sheet">
+  <div class="handle" id="handle" title="Puxar para ver mais"></div>
+
+  <!-- ============ PASSAGEIRO ============ -->
+  <section id="panel-passenger">
+    <h2>Para onde vamos?</h2>
+    <p class="mut">Toque no mapa: 1º toque = origem, 2º toque = destino. Ou use sua localização atual. Preço: <b>R$ 5,00 + R$ 2,00 por km</b>. Pagamento Pix ou dinheiro, direto ao motorista.</p>
+    <div class="row">
+      <button class="btn ghost" id="btn-gps">📍 Usar minha localização</button>
+      <button class="btn ghost" id="btn-clear">Limpar mapa</button>
+    </div>
+    <div id="fare-box" class="card hidden"><div class="big" id="fare-value">—</div><div id="fare-detail" class="mut"></div><div id="route-source" class="mut"></div></div>
+    <label>Quem está pedindo?</label>
+    <select id="passenger-select"><option value="">— cadastre-se abaixo ou escolha —</option></select>
+    <div class="row">
+      <select id="pay-method"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option></select>
+      <button class="btn green" id="btn-request" disabled>Pedir corrida</button>
+    </div>
+    <div id="ride-status"></div>
+    <div id="driver-info" class="card hidden"></div>
+    <div id="rate-box" class="hidden"><h3>Avalie a corrida</h3><div class="row" id="stars"></div></div>
+    <h3>Cadastrar passageiro</h3>
+    <label>Nome completo</label><input id="p-name" placeholder="Ex.: Maria Silva">
+    <label>CPF</label><input id="p-cpf" placeholder="Somente números" inputmode="numeric">
+    <label>Telefone</label><input id="p-phone" placeholder="(15) 90000-0000" inputmode="tel">
+    <label>Foto (opcional)</label><input id="p-photo" type="file" accept="image/*">
+    <button class="btn" id="btn-register-passenger">Cadastrar passageiro</button>
+  </section>
+
+  <!-- ============ MOTORISTA ============ -->
+  <section id="panel-driver" class="hidden">
+    <h2>Motorista Via</h2>
+    <p class="mut">Cadastre-se com documentos. O admin aprova antes de você ficar online. Recarregue crédito via Pix: o passageiro paga a você e o valor da corrida é abatido do seu crédito.</p>
+    <label>Seu cadastro</label>
+    <select id="driver-select"><option value="">— cadastre-se abaixo ou escolha —</option></select>
+    <div id="driver-card" class="card hidden"></div>
+    <div class="row">
+      <button class="btn green" id="btn-online">Ficar online</button>
+      <button class="btn ghost" id="btn-offline">Ficar offline</button>
+    </div>
+    <div class="row">
+      <input id="credit-amount" type="number" min="5" step="1" placeholder="Recarga R$ (ex.: 50)">
+      <button class="btn" id="btn-recharge">Recarregar via Pix</button>
+    </div>
+    <h3>Corridas esperando motorista</h3>
+    <div id="waiting-rides"><p class="mut">Nenhuma corrida esperando no momento.</p></div>
+    <h3>Minha corrida atual</h3>
+    <div id="driver-ride"><p class="mut">Nenhuma corrida em andamento.</p></div>
+    <h3>Meus ganhos e extrato</h3>
+    <div id="driver-earnings"></div>
+    <h3>Cadastrar motorista</h3>
+    <label>Nome completo</label><input id="d-name" placeholder="Ex.: Iago (TESTE: use seu nome real aqui)">
+    <label>Telefone</label><input id="d-phone" placeholder="(15) 90000-0000" inputmode="tel">
+    <label>Carro (modelo)</label><input id="d-car" placeholder="Ex.: HB20 branco">
+    <label>Placa</label><input id="d-plate" placeholder="Ex.: ABC1D23">
+    <label>CPF</label><input id="d-cpf" placeholder="Somente números" inputmode="numeric">
+    <label>CNH (número)</label><input id="d-cnh" placeholder="Número da CNH">
+    <label>Foto do rosto</label><input id="d-photo" type="file" accept="image/*">
+    <label>Foto do CRLV</label><input id="d-crlv" type="file" accept="image/*">
+    <label>Foto do carro</label><input id="d-carphoto" type="file" accept="image/*">
+    <button class="btn" id="btn-register-driver">Cadastrar motorista</button>
+  </section>
+
+  <!-- ============ ADMIN ============ -->
+  <section id="panel-admin" class="hidden">
+    <h2>Admin — Via Boituva</h2>
+    <p class="mut">Você (Iago) aprova motoristas, confere documentos, bloqueia passageiros e ajusta a tarifa.</p>
+    <div id="admin-stats" class="card"></div>
+    <h3>Tarifa</h3>
+    <div class="row">
+      <input id="tariff-base" type="number" min="0" step="1" placeholder="Base R$">
+      <input id="tariff-km" type="number" min="0" step="0.5" placeholder="Por km R$">
+      <button class="btn" id="btn-tariff">Salvar tarifa</button>
+    </div>
+    <h3>Motoristas — aprovar e conferir documentos</h3>
+    <div id="admin-drivers"></div>
+    <h3>Passageiros</h3>
+    <div id="admin-passengers"></div>
+    <h3>Corridas</h3>
+    <div id="admin-rides"></div>
+    <h3>Créditos (recargas e abatimentos)</h3>
+    <div id="admin-transactions"></div>
+  </section>
+</div>
+
+<div id="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

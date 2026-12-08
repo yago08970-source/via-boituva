@@ -1,0 +1,7 @@
+{
+  "appId": "br.com.via.boituva",
+  "appName": "Via",
+  "webDir": "public",
+  "server": { "url": "https://via-boituva.onrender.com", "cleartext": false },
+  "android": { "allowMixedContent": false }
+}

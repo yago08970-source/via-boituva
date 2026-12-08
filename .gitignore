@@ -1,0 +1,7 @@
+node_modules/
+via.db
+via.db-journal
+uploads/
+capacitor/android/
+capacitor.config.json
+package-lock.json
