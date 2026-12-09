@@ -67,6 +67,9 @@ function drawPoints() {
   [originMarker, destMarker].forEach(m => m && map.removeLayer(m));
   if (origin) originMarker = L.marker([origin.lat, origin.lng]).addTo(map).bindPopup('Origem').openPopup();
   if (dest) destMarker = L.marker([dest.lat, dest.lng]).addTo(map).bindPopup('Destino').openPopup();
+  const fl = $('route-from-label'), tl = $('route-to-label');
+  if (fl) { fl.textContent = origin ? (origin.label || 'Origem marcada') : 'Minha localização'; fl.classList.toggle('dim', !origin); }
+  if (tl) { tl.textContent = dest ? (dest.label || 'Destino marcado') : 'Para onde vamos?'; tl.classList.toggle('dim', !dest); }
 }
 async function calcRoute() {
   try {
@@ -272,6 +275,10 @@ $('btn-register-passenger').addEventListener('click', async () => {
     const p = await api('/api/passengers', 'POST', { name: $('p-name').value.trim(), cpf: $('p-cpf').value.trim(), phone: $('p-phone').value.trim(), photo: await fileToB64($('p-photo').files[0]) });
     toast('Passageiro ' + p.name + ' cadastrado!'); $('passenger-select').value = p.id; refresh();
   } catch (e) { toast(e.message); }
+});
+$('btn-show-register').addEventListener('click', () => {
+  const box = $('register-passenger'); box.classList.toggle('hidden');
+  $('btn-show-register').textContent = box.classList.contains('hidden') ? 'Ainda não tem conta? Cadastre-se' : 'Fechar cadastro';
 });
 // ---- login / cadastro do motorista ----
 document.querySelectorAll('.auth-tab').forEach(b => b.addEventListener('click', () => {

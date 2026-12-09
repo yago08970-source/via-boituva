@@ -26,13 +26,13 @@
 
   <!-- ============ PASSAGEIRO ============ -->
   <section id="panel-passenger">
-    <h2>Para onde vamos?</h2>
-    <p class="mut">Toque no mapa: 1º toque = origem, 2º toque = destino. Ou use sua localização atual. Preço: <b>R$ 5,00 + R$ 2,00 por km</b>. Pagamento Pix ou dinheiro, direto ao motorista.</p>
-    <div class="row">
-      <button class="btn ghost" id="btn-gps">📍 Usar minha localização</button>
-      <button class="btn ghost" id="btn-clear">Limpar mapa</button>
+    <div class="search-bar">
+      <div class="sb-row"><span class="sb-dot from"></span><span id="route-from-label" class="sb-text dim">Minha localização</span><button class="btn ghost sb-gps" id="btn-gps">📍 GPS</button></div>
+      <div class="sb-divider"></div>
+      <div class="sb-row"><span class="sb-dot to"></span><span id="route-to-label" class="sb-text dim">Para onde vamos?</span><button class="btn ghost sb-clear" id="btn-clear">✕</button></div>
     </div>
-    <div id="fare-box" class="card hidden"><div class="big" id="fare-value">—</div><div id="fare-detail" class="mut"></div><div id="route-source" class="mut"></div></div>
+    <p class="mut hint">Toque no mapa: 1º toque marca a origem, 2º o destino. Preço: <b>R$ 5,00 + R$ 2,00 por km</b>.</p>
+    <div id="fare-box" class="card fare-option hidden"><div class="big" id="fare-value">—</div><div id="fare-detail" class="mut"></div><div id="route-source" class="mut"></div></div>
     <label>Quem está pedindo?</label>
     <select id="passenger-select"><option value="">— cadastre-se abaixo ou escolha —</option></select>
     <div class="row">
@@ -42,12 +42,15 @@
     <div id="ride-status"></div>
     <div id="driver-info" class="card hidden"></div>
     <div id="rate-box" class="hidden"><h3>Avalie a corrida</h3><div class="row" id="stars"></div></div>
-    <h3>Cadastrar passageiro</h3>
-    <label>Nome completo</label><input id="p-name" placeholder="Ex.: Maria Silva">
-    <label>CPF</label><input id="p-cpf" placeholder="Somente números" inputmode="numeric">
-    <label>Telefone</label><input id="p-phone" placeholder="(15) 90000-0000" inputmode="tel">
-    <label>Foto (opcional)</label><input id="p-photo" type="file" accept="image/*">
-    <button class="btn" id="btn-register-passenger">Cadastrar passageiro</button>
+    <button class="link-btn" id="btn-show-register">Ainda não tem conta? Cadastre-se</button>
+    <div id="register-passenger" class="hidden">
+      <h3>Cadastrar passageiro</h3>
+      <label>Nome completo</label><input id="p-name" placeholder="Ex.: Maria Silva">
+      <label>CPF</label><input id="p-cpf" placeholder="Somente números" inputmode="numeric">
+      <label>Telefone</label><input id="p-phone" placeholder="(15) 90000-0000" inputmode="tel">
+      <label>Foto (opcional)</label><input id="p-photo" type="file" accept="image/*">
+      <button class="btn" id="btn-register-passenger">Cadastrar passageiro</button>
+    </div>
   </section>
 
   <!-- ============ MOTORISTA ============ -->
