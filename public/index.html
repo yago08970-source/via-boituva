@@ -12,6 +12,7 @@
 <body>
 <div id="map"></div>
 <button id="btn-recenter" title="Centralizar na minha posição">◎</button>
+<div id="dest-pill" class="hidden">📍 <span id="dest-pill-text"></span></div>
 <header>
   <div class="logo">VIA<b>.</b> <small style="color:#bbf7d0">Boituva</small></div>
   <nav class="tabs">
@@ -33,13 +34,21 @@
     </div>
     <div id="dest-suggest" class="suggest hidden"></div>
     <p class="mut hint">Digite o endereço ou toque no mapa: 1º toque marca a origem, 2º o destino. Preço: <b>R$ 5,00 + R$ 2,00 por km</b>.</p>
-    <div id="fare-box" class="card fare-option hidden"><div class="big" id="fare-value">—</div><div id="fare-detail" class="mut"></div><div id="route-source" class="mut"></div></div>
+    <div id="fare-box" class="hidden">
+      <h3 class="choose-title">Escolher uma viagem</h3>
+      <div class="ride-option selected">
+        <div class="ro-icon">🚗</div>
+        <div class="ro-main"><b>Via</b> <span class="mut">• 4 lugares</span><br><span id="fare-arrival" class="mut"></span><br><span class="mut" id="fare-avail"></span></div>
+        <div class="ro-price" id="fare-value">—</div>
+      </div>
+      <div class="ro-detail mut" id="fare-detail"></div>
+      <div class="ro-detail mut" id="route-source"></div>
+    </div>
     <label>Quem está pedindo?</label>
     <select id="passenger-select"><option value="">— cadastre-se abaixo ou escolha —</option></select>
-    <div class="row">
-      <select id="pay-method"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option></select>
-      <button class="btn green" id="btn-request" disabled>Pedir corrida</button>
-    </div>
+    <label>Pagamento</label>
+    <select id="pay-method"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option></select>
+    <button class="btn dark" id="btn-request" disabled>Escolher Via</button>
     <div id="ride-status"></div>
     <div id="driver-info" class="card hidden"></div>
     <div id="rate-box" class="hidden"><h3>Avalie a corrida</h3><div class="row" id="stars"></div></div>

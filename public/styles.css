@@ -47,7 +47,15 @@ img.doc{width:64px;height:64px;object-fit:cover;border-radius:8px;margin:2px;cur
 .fare-option{border:2px solid #16a34a}
 .fare-option .big{font-size:28px}
 .link-btn{background:none;border:0;color:#16a34a;font-weight:700;font-size:14px;padding:10px 0;cursor:pointer}
-#btn-request{flex:2}
+.choose-title{text-align:center;font-size:20px;margin:6px 0 10px}
+.ride-option{display:flex;gap:12px;align-items:center;border:2px solid #111;border-radius:16px;padding:14px;background:#fff}
+.ro-icon{font-size:34px}
+.ro-main{flex:1;font-size:15px;line-height:1.5}
+.ro-price{font-size:20px;font-weight:800}
+.ro-detail{font-size:13px;margin-top:6px}
+.btn.dark{background:#111;color:#fff}
+#btn-request{padding:16px;font-size:17px}
+#dest-pill{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:11;background:#fff;border-radius:999px;padding:10px 16px;box-shadow:0 2px 12px #0004;font-size:14px;font-weight:600;max-width:92vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #btn-recenter{position:fixed;right:12px;bottom:66vh;z-index:11;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#111;font-size:24px;font-weight:900;box-shadow:0 2px 10px #0006;cursor:pointer;display:none}
 body.driver-mode #btn-recenter{display:block}
 .gps-dot{width:18px;height:18px;background:#2563eb;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #2563eb66,0 1px 6px #0008}

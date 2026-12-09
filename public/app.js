@@ -71,6 +71,8 @@ function drawPoints() {
   const fl = $('route-from-label'), di = $('dest-input');
   if (fl) { fl.textContent = origin ? (origin.label || 'Origem marcada') : 'Minha localização'; fl.classList.toggle('dim', !origin); }
   if (di) { if (dest) di.value = dest.label || ''; else if (document.activeElement !== di) di.value = ''; }
+  const dp = $('dest-pill');
+  if (dp) { if (dest) { dp.classList.remove('hidden'); $('dest-pill-text').textContent = dest.label || 'Destino'; } else dp.classList.add('hidden'); }
 }
 // ---- endereços (busca e endereço real do ponto, via OpenStreetMap/Nominatim) ----
 const NOM = 'https://nominatim.openstreetmap.org';
@@ -92,6 +94,10 @@ async function calcRoute() {
     $('fare-value').textContent = BRL(r.fareCents);
     $('fare-detail').textContent = `${r.distanceKm.toFixed(1)} km • cerca de ${r.durationMin} min • Pix ou dinheiro`;
     $('route-source').textContent = r.source === 'osrm' ? 'Rota de rua real (OpenStreetMap)' : 'Rota estimada (sem conexão com o roteador no momento)';
+    const arrival = new Date(Date.now() + r.durationMin * 60000);
+    $('fare-arrival').textContent = 'Chegada: ' + arrival.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+    const online = overview.drivers.filter(x => x.online && x.status === 'approved').length;
+    $('fare-avail').textContent = online === 0 ? 'Nenhum motorista online agora' : (online <= 2 ? 'Disponibilidade limitada' : online + ' motoristas online');
     $('btn-request').disabled = false;
   } catch (e) { toast('Não consegui calcular a rota: ' + e.message); }
 }
