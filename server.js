@@ -22,6 +22,7 @@ INSERT OR IGNORE INTO settings (id, baseCents, perKmCents) VALUES (1, 500, 200);
 CREATE TABLE IF NOT EXISTS drivers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL,
   carModel TEXT NOT NULL, plate TEXT NOT NULL, cpf TEXT NOT NULL, cnh TEXT NOT NULL,
+  email TEXT, passwordHash TEXT,
   photoUrl TEXT, crlvUrl TEXT, carPhotoUrl TEXT,
   status TEXT NOT NULL DEFAULT 'pending', creditCents INTEGER NOT NULL DEFAULT 0,
   online INTEGER NOT NULL DEFAULT 0, lat REAL, lng REAL, createdAt TEXT NOT NULL
@@ -42,9 +43,36 @@ CREATE TABLE IF NOT EXISTS transactions (
   amountCents INTEGER NOT NULL, label TEXT, createdAt TEXT NOT NULL
 );
 `);
+// Migração para bancos criados antes do login: adiciona email/passwordHash se faltarem.
+for (const col of ['email TEXT', 'passwordHash TEXT']) {
+  try { db.exec(`ALTER TABLE drivers ADD COLUMN ${col}`); } catch { /* coluna já existe */ }
+}
 
 const now = () => new Date().toISOString();
 const toInt = (v, d = 0) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
+
+// ---- login do motorista: senha com scrypt + salt, formato "salt:hash" (hex) ----
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(pw), salt, 64).toString('hex');
+  return salt + ':' + hash;
+}
+function verifyPassword(pw, stored) {
+  if (!stored || typeof stored !== 'string') return false;
+  const [salt, hash] = stored.split(':');
+  if (!salt || !hash) return false;
+  try {
+    const check = crypto.scryptSync(String(pw), salt, 64);
+    const expected = Buffer.from(hash, 'hex');
+    return check.length === expected.length && crypto.timingSafeEqual(check, expected);
+  } catch { return false; }
+}
+// Nunca devolver passwordHash na API.
+function publicDriver(d) {
+  if (!d) return d;
+  const { passwordHash, ...rest } = d;
+  return rest;
+}
 
 function saveUpload(file) {
   if (!file || !file.dataBase64) return null;
@@ -108,7 +136,7 @@ async function handleApi(req, res, pathname) {
   // ---- overview (tudo que os 3 apps precisam) ----
   if (m === 'GET' && pathname === '/api/overview') {
     const settings = db.prepare('SELECT baseCents, perKmCents FROM settings WHERE id=1').get();
-    const drivers = db.prepare('SELECT * FROM drivers ORDER BY id DESC').all();
+    const drivers = db.prepare('SELECT * FROM drivers ORDER BY id DESC').all().map(publicDriver);
     const passengers = db.prepare('SELECT * FROM passengers ORDER BY id DESC').all();
     const rides = db.prepare('SELECT * FROM rides ORDER BY id DESC LIMIT 100').all();
     const transactions = db.prepare('SELECT * FROM transactions ORDER BY id DESC LIMIT 100').all();
@@ -151,16 +179,57 @@ async function handleApi(req, res, pathname) {
     const cpf = String(b.cpf || '').replace(/\D/g, '');
     if (!b.name || String(b.name).length < 2 || !b.phone || !b.carModel || !b.plate || cpf.length < 11)
       return sendJson(res, 400, { error: 'Nome, telefone, modelo do carro, placa e CPF (11 dígitos) são obrigatórios. CNH é opcional.' });
-    const r = db.prepare(`INSERT INTO drivers (name, phone, carModel, plate, cpf, cnh, photoUrl, crlvUrl, carPhotoUrl, createdAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(b.name, b.phone, b.carModel, b.plate, b.cpf, String(b.cnh || ''),
+    const email = String(b.email || '').trim().toLowerCase() || null;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      return sendJson(res, 400, { error: 'E-mail inválido.' });
+    if (b.password !== undefined && b.password !== null && String(b.password).length < 6)
+      return sendJson(res, 400, { error: 'A senha precisa ter pelo menos 6 caracteres.' });
+    const phone = String(b.phone).trim();
+    if (db.prepare('SELECT id FROM drivers WHERE phone=?').get(phone))
+      return sendJson(res, 400, { error: 'Já existe um motorista com este telefone.' });
+    if (email && db.prepare('SELECT id FROM drivers WHERE email=?').get(email))
+      return sendJson(res, 400, { error: 'Já existe um motorista com este e-mail.' });
+    const passwordHash = b.password ? hashPassword(b.password) : null;
+    const r = db.prepare(`INSERT INTO drivers (name, phone, carModel, plate, cpf, cnh, email, passwordHash, photoUrl, crlvUrl, carPhotoUrl, createdAt)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(b.name, phone, b.carModel, b.plate, b.cpf, String(b.cnh || ''), email, passwordHash,
       saveUpload(b.photo), saveUpload(b.crlv), saveUpload(b.carPhoto), now());
-    return sendJson(res, 201, db.prepare('SELECT * FROM drivers WHERE id=?').get(r.lastInsertRowid));
+    return sendJson(res, 201, publicDriver(db.prepare('SELECT * FROM drivers WHERE id=?').get(r.lastInsertRowid)));
+  }
+  // ---- login do motorista (e-mail OU telefone + senha) ----
+  if (m === 'POST' && pathname === '/api/drivers/login') {
+    const b = await readBody(req);
+    const login = String(b.login || '').trim();
+    if (!login || !b.password) return sendJson(res, 400, { error: 'Informe e-mail ou telefone e senha.' });
+    const d = db.prepare('SELECT * FROM drivers WHERE email=? OR phone=?').get(login.toLowerCase(), login)
+      || db.prepare('SELECT * FROM drivers WHERE phone=?').get(login);
+    if (!d || !verifyPassword(b.password, d.passwordHash))
+      return sendJson(res, 401, { error: 'E-mail/telefone ou senha incorretos.' });
+    return sendJson(res, 200, publicDriver(d));
+  }
+  // ---- criar senha para motorista cadastrado antes do login ----
+  if (m === 'POST' && pathname === '/api/drivers/setup-login') {
+    const b = await readBody(req);
+    const phone = String(b.phone || '').trim();
+    const cpf = String(b.cpf || '').replace(/\D/g, '');
+    const email = String(b.email || '').trim().toLowerCase();
+    if (!phone || cpf.length < 11 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !b.password || String(b.password).length < 6)
+      return sendJson(res, 400, { error: 'Informe telefone, CPF, e-mail válido e senha com pelo menos 6 caracteres.' });
+    const d = db.prepare('SELECT * FROM drivers WHERE phone=? AND cpf=?').get(phone, b.cpf)
+      || db.prepare('SELECT * FROM drivers WHERE phone=?').get(phone);
+    if (!d || String(d.cpf).replace(/\D/g, '') !== cpf)
+      return sendJson(res, 404, { error: 'Motorista não encontrado com esse telefone e CPF.' });
+    if (d.passwordHash)
+      return sendJson(res, 400, { error: 'Este motorista já tem senha. Use a tela de entrar.' });
+    const other = db.prepare('SELECT id FROM drivers WHERE email=? AND id<>?').get(email, d.id);
+    if (other) return sendJson(res, 400, { error: 'Este e-mail já está em uso por outro motorista.' });
+    db.prepare('UPDATE drivers SET email=?, passwordHash=? WHERE id=?').run(email, hashPassword(b.password), d.id);
+    return sendJson(res, 200, publicDriver(db.prepare('SELECT * FROM drivers WHERE id=?').get(d.id)));
   }
   if (m === 'POST' && /^\/api\/drivers\/\d+\/status$/.test(pathname)) {
     const id = +pathname.split('/')[3]; const b = await readBody(req);
     if (!['approved', 'blocked', 'pending'].includes(b.status)) return sendJson(res, 400, { error: 'status inválido' });
     db.prepare('UPDATE drivers SET status=? WHERE id=?').run(b.status, id);
-    return sendJson(res, 200, db.prepare('SELECT * FROM drivers WHERE id=?').get(id));
+    return sendJson(res, 200, publicDriver(db.prepare('SELECT * FROM drivers WHERE id=?').get(id)));
   }
   if (m === 'POST' && /^\/api\/drivers\/\d+\/online$/.test(pathname)) {
     const id = +pathname.split('/')[3]; const b = await readBody(req);
@@ -168,7 +237,7 @@ async function handleApi(req, res, pathname) {
     if (!d) return sendJson(res, 404, { error: 'Motorista não encontrado' });
     if (b.online && d.status !== 'approved') return sendJson(res, 403, { error: 'Motorista precisa ser aprovado pelo admin para ficar online.' });
     db.prepare('UPDATE drivers SET online=? WHERE id=?').run(b.online ? 1 : 0, id);
-    return sendJson(res, 200, db.prepare('SELECT * FROM drivers WHERE id=?').get(id));
+    return sendJson(res, 200, publicDriver(db.prepare('SELECT * FROM drivers WHERE id=?').get(id)));
   }
   if (m === 'POST' && /^\/api\/drivers\/\d+\/location$/.test(pathname)) {
     const id = +pathname.split('/')[3]; const b = await readBody(req);
@@ -183,7 +252,7 @@ async function handleApi(req, res, pathname) {
     db.prepare('UPDATE drivers SET creditCents = creditCents + ? WHERE id=?').run(amount, id);
     db.prepare('INSERT INTO transactions (driverId, kind, amountCents, label, createdAt) VALUES (?,?,?,?,?)')
       .run(id, 'recharge', amount, 'Recarga via Pix', now());
-    return sendJson(res, 200, db.prepare('SELECT * FROM drivers WHERE id=?').get(id));
+    return sendJson(res, 200, publicDriver(db.prepare('SELECT * FROM drivers WHERE id=?').get(id)));
   }
   // ---- corridas ----
   if (m === 'POST' && pathname === '/api/rides') {

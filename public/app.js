@@ -16,13 +16,43 @@ const fileToB64 = f => new Promise(res => {
   rd.readAsDataURL(f);
 });
 
-let map, originMarker, destMarker, routeLayer, driverMarker, myRideRoute;
+let map, tileLayer, originMarker, destMarker, routeLayer, driverMarker, myRideRoute;
 let overview = null, role = 'passenger';
 let origin = null, dest = null, myRoute = null, activeRideId = null, watchId = null;
 
+// ---- sessão do motorista (login salvo no aparelho) ----
+let driverSession = null; // { id, name }
+function loadDriverSession() {
+  try {
+    const raw = localStorage.getItem('via_driver_id');
+    if (!raw) return;
+    driverSession = { id: +raw, name: localStorage.getItem('via_driver_name') || 'Motorista' };
+  } catch { driverSession = null; }
+}
+function saveDriverSession(d) {
+  driverSession = { id: d.id, name: d.name };
+  try {
+    localStorage.setItem('via_driver_id', String(d.id));
+    localStorage.setItem('via_driver_name', d.name);
+  } catch {}
+}
+function clearDriverSession() {
+  driverSession = null;
+  try { localStorage.removeItem('via_driver_id'); localStorage.removeItem('via_driver_name'); } catch {}
+}
+function sessionDriver() { return overview && driverSession ? overview.drivers.find(d => d.id === driverSession.id) || null : null; }
+
+const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const LIGHT_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+function setMapTiles(dark) {
+  if (!map) return;
+  if (tileLayer) map.removeLayer(tileLayer);
+  tileLayer = L.tileLayer(dark ? DARK_TILES : LIGHT_TILES, { maxZoom: 19, attribution: dark ? '© OpenStreetMap © CARTO' : '© OpenStreetMap' }).addTo(map);
+}
+
 function initMap() {
   map = L.map('map').setView(BOITUVA, 14);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  tileLayer = L.tileLayer(LIGHT_TILES, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
   map.on('click', async e => {
     if (role !== 'passenger') return;
     if (!origin || (origin && dest)) { origin = { lat: e.latlng.lat, lng: e.latlng.lng, label: 'Origem no mapa' }; dest = null; myRoute = null; }
@@ -59,17 +89,15 @@ function etaText(fromLat, fromLng, toLat, toLng) {
 
 async function refresh() {
   try { overview = await api('/api/overview'); } catch (e) { return; }
-  // selects
+  // selects (passageiro continua escolhendo; o motorista logado não usa dropdown)
   const ps = $('passenger-select'), curP = ps.value;
   ps.innerHTML = '<option value="">— cadastre-se abaixo ou escolha —</option>' +
     overview.passengers.map(p => `<option value="${p.id}" ${p.blocked ? 'disabled' : ''}>${p.name} ${p.blocked ? '(bloqueado)' : ''}</option>`).join('');
   ps.value = curP;
-  const ds = $('driver-select'), curD = ds.value;
-  ds.innerHTML = '<option value="">— cadastre-se abaixo ou escolha —</option>' +
-    overview.drivers.map(d => `<option value="${d.id}">${d.name} — ${d.carModel} (${d.status})</option>`).join('');
-  ds.value = curD;
   $('tariff-base').value = (overview.settings.baseCents / 100).toFixed(2);
   $('tariff-km').value = (overview.settings.perKmCents / 100).toFixed(2);
+  // se a sessão do motorista sumiu do servidor, volta para a tela de login
+  if (role === 'driver' && driverSession && !sessionDriver()) { clearDriverSession(); applyDriverAuth(); }
   renderDriverPanel(); renderAdmin(); renderRideStatus();
   // marcador do motorista no mapa (ao vivo)
   const myRide = overview.rides.find(r => r.id === activeRideId) || overview.rides.find(r => ['accepted', 'started'].includes(r.status) && r.passengerId === +$('passenger-select').value);
@@ -113,26 +141,84 @@ function renderRideStatus() {
 }
 window.rateRide = async (id, s) => { await api(`/api/rides/${id}/rate`, 'POST', { stars: s }); toast('Obrigado pela avaliação!'); $('rate-box').classList.add('hidden'); refresh(); };
 
+function driverRating(d) {
+  const rated = overview.rides.filter(r => r.driverId === d.id && r.status === 'completed' && r.stars);
+  if (!rated.length) return 'Novo';
+  return '★ ' + (rated.reduce((s, r) => s + r.stars, 0) / rated.length).toFixed(2).replace('.', ',');
+}
+function applyDriverAuth() {
+  const logged = !!driverSession;
+  $('driver-auth').classList.toggle('hidden', logged);
+  $('driver-home').classList.toggle('hidden', !logged);
+  document.body.classList.toggle('driver-mode', logged && role === 'driver');
+  setMapTiles(logged && role === 'driver');
+  if (logged) {
+    const d = sessionDriver();
+    $('menu-name').textContent = d ? d.name : driverSession.name;
+    $('menu-avatar').textContent = (d ? d.name : driverSession.name).trim().charAt(0).toUpperCase() || 'V';
+    $('menu-rating').textContent = d ? driverRating(d) : 'Novo';
+    showDriverView('home');
+  }
+}
+function showDriverView(v) {
+  ['home', 'discover', 'earnings', 'inbox', 'wallet', 'account', 'referrals', 'help'].forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
+  document.querySelectorAll('.driver-nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === v || (v === 'home' && b.dataset.nav === 'home')));
+  $('driver-menu').classList.add('hidden');
+}
+
 function renderDriverPanel() {
-  const d = overview.drivers.find(x => x.id === +$('driver-select').value);
-  if (!d) { $('driver-card').classList.add('hidden'); $('driver-earnings').innerHTML = ''; $('waiting-rides').innerHTML = '<p class="mut">Nenhuma corrida esperando no momento.</p>'; $('driver-ride').innerHTML = '<p class="mut">Nenhuma corrida em andamento.</p>'; return; }
+  const d = sessionDriver();
+  if (!d) {
+    ['driver-card', 'driver-earnings', 'driver-wallet', 'driver-account', 'driver-inbox'].forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
+    const w = $('waiting-rides'); if (w) w.innerHTML = '<p class="mut">Nenhuma corrida esperando no momento.</p>';
+    const r = $('driver-ride'); if (r) r.innerHTML = '<p class="mut">Nenhuma corrida em andamento.</p>';
+    return;
+  }
   const el = $('driver-card'); el.classList.remove('hidden');
   const ganho = overview.rides.filter(r => r.driverId === d.id && r.status === 'completed').reduce((s, r) => s + r.fareCents, 0);
-  el.innerHTML = `<b>${d.name}</b> <span class="pill ${d.status === 'approved' ? 'ok' : d.status === 'pending' ? 'pend' : 'bad'}">${d.status === 'approved' ? 'aprovado' : d.status === 'pending' ? 'aguardando aprovação' : 'bloqueado'}</span><br>
+  el.innerHTML = `<b>${d.name}</b> <span class="pill ${d.status === 'approved' ? 'ok' : d.status === 'pending' ? 'pend' : 'bad'}">${d.status === 'approved' ? 'aprovado' : d.status === 'pending' ? 'aguardando aprovação' : 'bloqueado'}</span> <span class="mut">${driverRating(d)}</span><br>
   ${d.carModel} — placa ${d.plate} • ${d.online ? '🟢 online' : '⚪ offline'}<br>Crédito: <b>${BRL(d.creditCents)}</b>`;
+  $('driver-online-label').textContent = d.online ? 'Você está online' : 'Você está offline';
+  $('driver-online-toggle').classList.toggle('off', !d.online);
+  $('driver-online-toggle').classList.toggle('on', !!d.online);
+  $('menu-rating').textContent = driverRating(d);
   $('driver-earnings').innerHTML = `<div class="card">Ganho em corridas concluídas: <b>${BRL(ganho)}</b><br>` +
     overview.transactions.filter(t => t.driverId === d.id).slice(0, 10).map(t => `${t.kind === 'recharge' ? '➕ Recarga' : '➖ Abatimento'} ${BRL(t.amountCents)} — ${t.label}`).join('<br>') + '</div>';
+  $('driver-wallet').innerHTML = `<div class="card">Saldo de crédito: <b>${BRL(d.creditCents)}</b><br><span class="mut">Cada corrida concluída abate o valor do seu crédito.</span></div>`;
+  $('driver-account').innerHTML = `<div class="card"><b>${d.name}</b><br>Telefone: ${d.phone}<br>E-mail: ${d.email || '—'}<br>Carro: ${d.carModel}<br>Placa: ${d.plate}<br>CPF: ${d.cpf}<br>CNH: ${d.cnh || 'não informada'}</div>`;
+  const inbox = overview.rides.filter(r => r.driverId === d.id || r.status === 'searching').slice(0, 10);
+  $('driver-inbox').innerHTML = inbox.length ? inbox.map(r => `<div class="card">#${r.id} — ${r.status} • ${BRL(r.fareCents)} • ${r.distanceKm.toFixed(1)} km</div>`).join('') : '<p class="mut">Nenhuma mensagem por aqui.</p>';
+  // Ofertas de corrida (cartão escuro estilo Uber Driver)
   const waiting = overview.rides.filter(r => r.status === 'searching');
   $('waiting-rides').innerHTML = waiting.length ? waiting.map(r => {
     const p = overview.passengers.find(x => x.id === r.passengerId);
-    return `<div class="card"><b>Corrida #${r.id}</b> — ${p ? p.name : 'Passageiro'} • ${r.distanceKm.toFixed(1)} km • <b>${BRL(r.fareCents)}</b><br>${r.fromLabel || 'Origem'} → ${r.toLabel || 'Destino'}<br><button class="btn green" onclick="acceptRide(${r.id})">Aceitar corrida</button></div>`;
+    const perKm = r.distanceKm > 0 ? r.fareCents / 100 / r.distanceKm : 0;
+    const leg2Min = Math.max(1, Math.round(r.distanceKm / 28 * 60));
+    let leg1 = '';
+    if (d.lat && d.lng) {
+      const km1 = haversineKm(d.lat, d.lng, r.fromLat, r.fromLng);
+      leg1 = `<div class="leg">⏱ ${Math.max(1, Math.round(km1 / 28 * 60))} min (${km1.toFixed(1)} km)<br><b>${r.fromLabel || 'Origem'}</b></div>`;
+    } else {
+      leg1 = `<div class="leg">📍 <b>${r.fromLabel || 'Origem'}</b></div>`;
+    }
+    return `<div class="offer-card"><div class="offer-head"><span class="offer-cat">👤 Via</span><button class="offer-close" onclick="this.closest('.offer-card').remove()">✕</button></div>
+    <div class="offer-price">${BRL(r.fareCents)}</div>
+    <div class="offer-perkm">Est. de R$ ${perKm.toFixed(2).replace('.', ',')}/km</div>
+    <div class="offer-legs">${leg1}<div class="leg">⏱ ${leg2Min} min (${r.distanceKm.toFixed(1)} km)<br><b>${r.toLabel || 'Destino'}</b></div></div>
+    <div class="mut" style="color:#aaa">${p ? p.name : 'Passageiro'} • Corrida #${r.id} • ${(r.payment === 'pix' ? 'Pix' : 'Dinheiro')}</div>
+    <button class="btn offer-btn" onclick="acceptRide(${r.id})">Tenho interesse</button></div>`;
   }).join('') : '<p class="mut">Nenhuma corrida esperando no momento.</p>';
   const mine = overview.rides.filter(r => r.driverId === d.id && ['accepted', 'started'].includes(r.status)).sort((a, b) => b.id - a.id)[0];
   $('driver-ride').innerHTML = mine ? `<div class="card"><b>Corrida #${mine.id} — ${mine.status === 'accepted' ? 'a caminho do passageiro' : 'em andamento'}</b><br>${BRL(mine.fareCents)} • ${(mine.payment === 'pix' ? 'Pix' : 'Dinheiro')}<br>
     <button class="btn green" onclick="advanceRide(${mine.id},'${mine.status === 'accepted' ? 'start' : 'complete'}')">${mine.status === 'accepted' ? 'Iniciar viagem' : 'Concluir — abater do crédito'}</button>
     <button class="btn ghost" onclick="cancelRide(${mine.id})">Cancelar</button></div>` : '<p class="mut">Nenhuma corrida em andamento.</p>';
 }
-window.acceptRide = async id => { try { await api(`/api/rides/${id}/accept`, 'POST', { driverId: +$('driver-select').value }); toast('Corrida aceita! Siga a rota no mapa.'); refresh(); } catch (e) { toast(e.message); } };
+function haversineKm(aLat, aLng, bLat, bLng) {
+  const R = 6371, dLa = (bLat - aLat) * Math.PI / 180, dLo = (bLng - aLng) * Math.PI / 180;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+window.acceptRide = async id => { if (!driverSession) return toast('Entre com sua conta de motorista.'); try { await api(`/api/rides/${id}/accept`, 'POST', { driverId: driverSession.id }); toast('Corrida aceita! Siga a rota no mapa.'); refresh(); } catch (e) { toast(e.message); } };
 window.advanceRide = async (id, a) => { try { await api(`/api/rides/${id}/advance`, 'POST', { action: a }); toast(a === 'complete' ? 'Corrida concluída. Valor abatido do crédito.' : 'Viagem iniciada.'); refresh(); } catch (e) { toast(e.message); } };
 window.cancelRide = async id => { await api(`/api/rides/${id}/cancel`, 'POST', {}); toast('Corrida cancelada.'); refresh(); };
 
@@ -155,7 +241,9 @@ document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click
   role = b.dataset.role;
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   ['passenger', 'driver', 'admin'].forEach(r => $('panel-' + r).classList.toggle('hidden', r !== role));
-  if (role === 'driver' && $('driver-select').value) startGps();
+  document.body.classList.toggle('driver-mode', role === 'driver' && !!driverSession);
+  setMapTiles(role === 'driver' && !!driverSession);
+  if (role === 'driver') { applyDriverAuth(); if (driverSession) startGps(); }
   refresh();
 }));
 $('handle').addEventListener('click', () => $('sheet').classList.toggle('open'));
@@ -182,18 +270,62 @@ $('btn-register-passenger').addEventListener('click', async () => {
     toast('Passageiro ' + p.name + ' cadastrado!'); $('passenger-select').value = p.id; refresh();
   } catch (e) { toast(e.message); }
 });
-$('btn-register-driver').addEventListener('click', async () => {
+// ---- login / cadastro do motorista ----
+document.querySelectorAll('.auth-tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.auth-tab').forEach(x => x.classList.toggle('on', x === b));
+  $('auth-login').classList.toggle('hidden', b.dataset.auth !== 'login');
+  $('auth-register').classList.toggle('hidden', b.dataset.auth !== 'register');
+  $('auth-setup').classList.add('hidden');
+}));
+$('link-setup-login').addEventListener('click', e => { e.preventDefault(); $('auth-login').classList.add('hidden'); $('auth-register').classList.add('hidden'); $('auth-setup').classList.remove('hidden'); });
+$('link-back-login').addEventListener('click', e => { e.preventDefault(); $('auth-setup').classList.add('hidden'); $('auth-login').classList.remove('hidden'); });
+$('btn-driver-login').addEventListener('click', async () => {
   try {
-    const d = await api('/api/drivers', 'POST', { name: $('d-name').value.trim(), phone: $('d-phone').value.trim(), carModel: $('d-car').value.trim(), plate: $('d-plate').value.trim().toUpperCase(), cpf: $('d-cpf').value.trim(), cnh: $('d-cnh').value.trim(), photo: await fileToB64($('d-photo').files[0]), crlv: await fileToB64($('d-crlv').files[0]), carPhoto: await fileToB64($('d-carphoto').files[0]) });
-    toast('Motorista cadastrado! Aguardando aprovação do admin.'); $('driver-select').value = d.id; refresh();
+    const d = await api('/api/drivers/login', 'POST', { login: $('a-login').value.trim(), password: $('a-pass').value });
+    saveDriverSession(d); toast('Bem-vindo, ' + d.name + '!'); applyDriverAuth(); startGps(); refresh();
   } catch (e) { toast(e.message); }
 });
-$('btn-online').addEventListener('click', async () => { const id = +$('driver-select').value; if (!id) return toast('Escolha o motorista.'); try { await api(`/api/drivers/${id}/online`, 'POST', { online: true }); toast('Você está online!'); startGps(); refresh(); } catch (e) { toast(e.message); } });
-$('btn-offline').addEventListener('click', async () => { const id = +$('driver-select').value; if (!id) return; stopGps(); await api(`/api/drivers/${id}/online`, 'POST', { online: false }); toast('Offline.'); refresh(); });
+$('btn-setup-login').addEventListener('click', async () => {
+  try {
+    const d = await api('/api/drivers/setup-login', 'POST', { phone: $('s-phone').value.trim(), cpf: $('s-cpf').value.trim(), email: $('s-email').value.trim(), password: $('s-pass').value });
+    saveDriverSession(d); toast('Senha criada! Bem-vindo, ' + d.name + '!'); applyDriverAuth(); startGps(); refresh();
+  } catch (e) { toast(e.message); }
+});
+$('btn-register-driver').addEventListener('click', async () => {
+  try {
+    const d = await api('/api/drivers', 'POST', { name: $('d-name').value.trim(), email: $('d-email').value.trim(), password: $('d-password').value, phone: $('d-phone').value.trim(), carModel: $('d-car').value.trim(), plate: $('d-plate').value.trim().toUpperCase(), cpf: $('d-cpf').value.trim(), cnh: $('d-cnh').value.trim(), photo: await fileToB64($('d-photo').files[0]), crlv: await fileToB64($('d-crlv').files[0]), carPhoto: await fileToB64($('d-carphoto').files[0]) });
+    saveDriverSession(d); toast('Motorista cadastrado! Aguardando aprovação do admin.'); applyDriverAuth(); refresh();
+  } catch (e) { toast(e.message); }
+});
+// ---- motorista logado: online/offline, recarga, navegação, menu ----
+$('driver-online-toggle').addEventListener('click', async () => {
+  if (!driverSession) return;
+  const d = sessionDriver(); if (!d) return;
+  const online = !d.online;
+  try {
+    await api(`/api/drivers/${d.id}/online`, 'POST', { online });
+    toast(online ? 'Você está online!' : 'Você está offline.'); if (online) startGps(); else stopGps(); refresh();
+  } catch (e) { toast(e.message); }
+});
 $('btn-recharge').addEventListener('click', async () => {
-  const id = +$('driver-select').value; const v = parseFloat($('credit-amount').value);
-  if (!id) return toast('Escolha o motorista.'); if (!v || v <= 0) return toast('Informe o valor da recarga.');
-  try { await api(`/api/drivers/${id}/credit`, 'POST', { amountCents: Math.round(v * 100) }); toast(`Recarga de ${BRL(Math.round(v * 100))} registrada via Pix.`); refresh(); } catch (e) { toast(e.message); }
+  if (!driverSession) return toast('Entre com sua conta de motorista.');
+  const v = parseFloat($('credit-amount').value);
+  if (!v || v <= 0) return toast('Informe o valor da recarga.');
+  try { await api(`/api/drivers/${driverSession.id}/credit`, 'POST', { amountCents: Math.round(v * 100) }); toast(`Recarga de ${BRL(Math.round(v * 100))} registrada via Pix.`); refresh(); } catch (e) { toast(e.message); }
+});
+document.querySelectorAll('.driver-nav button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.nav === 'menu') { $('driver-menu').classList.remove('hidden'); return; }
+  showDriverView(b.dataset.nav);
+}));
+document.querySelectorAll('#driver-menu .menu-item[data-view]').forEach(b => b.addEventListener('click', () => showDriverView(b.dataset.view)));
+$('btn-menu-close').addEventListener('click', () => $('driver-menu').classList.add('hidden'));
+$('btn-driver-home-icon').addEventListener('click', () => showDriverView('home'));
+$('btn-driver-search').addEventListener('click', () => { toast('Busca: digite um endereço na aba Passageiro para ver a rota.'); });
+$('btn-driver-logout').addEventListener('click', () => { stopGps(); clearDriverSession(); applyDriverAuth(); toast('Você saiu da conta de motorista.'); });
+$('btn-share-invite').addEventListener('click', () => {
+  const txt = $('invite-text').textContent;
+  if (navigator.share) navigator.share({ title: 'Dirija com o Via', text: txt }).catch(() => {});
+  else navigator.clipboard.writeText(txt).then(() => toast('Convite copiado.'));
 });
 $('btn-tariff').addEventListener('click', async () => {
   const b = parseFloat($('tariff-base').value), k = parseFloat($('tariff-km').value);
@@ -201,7 +333,7 @@ $('btn-tariff').addEventListener('click', async () => {
   toast('Tarifa atualizada.'); refresh();
 });
 function startGps() {
-  const id = +$('driver-select').value; if (!id || !navigator.geolocation || watchId !== null) return;
+  const id = driverSession ? driverSession.id : null; if (!id || !navigator.geolocation || watchId !== null) return;
   const send = p => api(`/api/drivers/${id}/location`, 'POST', { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => {});
   watchId = navigator.geolocation.watchPosition(send, () => toast('GPS negado: use o seletor de posição no mapa (teste).'), { enableHighAccuracy: true });
   navigator.geolocation.getCurrentPosition(send, () => {});
@@ -209,7 +341,9 @@ function startGps() {
 function stopGps() { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+loadDriverSession();
 initMap();
+if (role === 'driver') applyDriverAuth();
 refresh();
 setInterval(() => { if (activeRideId || role === 'passenger') refresh(); }, 4000);
 setInterval(refresh, 15000);

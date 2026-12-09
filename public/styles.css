@@ -32,3 +32,45 @@ img.doc{width:64px;height:64px;object-fit:cover;border-radius:8px;margin:2px;cur
 #toast{position:fixed;left:50%;bottom:70vh;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:99px;z-index:99;font-size:14px;display:none}
 a.tel{color:#dc2626;font-weight:800}
 small{color:#888}
+
+/* ===== Motorista logado — estilo Uber Driver, marca Via ===== */
+body.driver-mode #sheet{background:#111;color:#eee}
+body.driver-mode #sheet h2,body.driver-mode #sheet h3{color:#fff}
+body.driver-mode #sheet p.mut,body.driver-mode #sheet .mut{color:#aaa}
+body.driver-mode #sheet .card{background:#1e1e1e;border-color:#333;color:#eee}
+body.driver-mode #sheet input,body.driver-mode #sheet select{background:#222;border-color:#444;color:#eee}
+body.driver-mode #sheet button.btn.ghost{background:#2a2a2a;color:#eee}
+body.driver-mode #sheet .handle{background:#444}
+.driver-topbar{display:flex;align-items:center;gap:10px;padding:6px 2px 2px}
+.icon-btn{border:0;background:#0008;color:#fff;width:42px;height:42px;border-radius:50%;font-size:19px;cursor:pointer;flex:0 0 auto}
+body.driver-mode .icon-btn{background:#2a2a2a}
+.pro-pill{margin:0 auto;background:#0f172a;color:#7dd3fc;border:1px solid #1e3a5f;font-weight:800;font-size:14px;padding:8px 16px;border-radius:999px}
+.pro-pill::first-letter{color:#38bdf8}
+.driver-status{display:flex;align-items:center;justify-content:space-between;padding:12px 4px;font-size:19px;font-weight:800}
+.toggle{width:58px;height:32px;border-radius:99px;border:0;cursor:pointer;position:relative;background:#555;flex:0 0 auto}
+.toggle .knob{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}
+.toggle.on{background:#16a34a}
+.toggle.on .knob{left:29px}
+.auth-tabs .auth-tab.on{background:#16a34a;color:#fff}
+.auth-tabs{margin:10px 0}
+.driver-nav{position:sticky;bottom:0;display:flex;background:#111;border-top:1px solid #333;padding:6px 0 2px;margin:14px -16px -20px}
+.driver-nav button{flex:1;border:0;background:transparent;color:#999;font-size:20px;cursor:pointer;padding:4px 0}
+.driver-nav button span{display:block;font-size:10px;margin-top:2px}
+.driver-nav button.on{color:#fff}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:82%;max-width:320px;background:#111;color:#eee;z-index:30;padding:18px 16px;box-shadow:4px 0 24px #0008;overflow:auto}
+.drawer-head{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.avatar{width:56px;height:56px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;flex:0 0 auto}
+.drawer-head .icon-btn{margin-left:auto}
+.menu-item{display:block;width:100%;text-align:left;border:0;background:transparent;color:#eee;font-size:21px;font-weight:700;padding:14px 4px;cursor:pointer;border-bottom:1px solid #222}
+.menu-item.logout{color:#f87171}
+.offer-card{background:#1a1a1a;border:1px solid #333;border-radius:16px;padding:14px;margin:10px 0;color:#eee}
+.offer-head{display:flex;justify-content:space-between;align-items:center}
+.offer-cat{background:#e5e7eb;color:#111;font-weight:800;font-size:13px;padding:6px 10px;border-radius:999px}
+.offer-close{border:0;background:#333;color:#eee;width:34px;height:34px;border-radius:8px;font-size:16px;cursor:pointer}
+.offer-price{font-size:34px;font-weight:900;margin:10px 0 2px}
+.offer-perkm{color:#bbb;font-size:14px}
+.offer-legs{border-top:1px solid #333;margin-top:12px;padding-top:10px}
+.offer-legs .leg{padding:8px 0 8px 26px;position:relative;line-height:1.35}
+.offer-legs .leg::before{content:'';position:absolute;left:8px;top:14px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;background:#111}
+.offer-btn{margin-top:12px;background:#e5e7eb!important;color:#111!important}
+#sheet .offer-card .mut{color:#aaa}

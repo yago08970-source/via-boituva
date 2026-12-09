@@ -51,36 +51,125 @@
 
   <!-- ============ MOTORISTA ============ -->
   <section id="panel-driver" class="hidden">
-    <h2>Motorista Via</h2>
-    <p class="mut">Cadastre-se com documentos. O admin aprova antes de você ficar online. Recarregue crédito via Pix: o passageiro paga a você e o valor da corrida é abatido do seu crédito.</p>
-    <label>Seu cadastro</label>
-    <select id="driver-select"><option value="">— cadastre-se abaixo ou escolha —</option></select>
-    <div id="driver-card" class="card hidden"></div>
-    <div class="row">
-      <button class="btn green" id="btn-online">Ficar online</button>
-      <button class="btn ghost" id="btn-offline">Ficar offline</button>
+    <!-- Tela de login / cadastro (antes de entrar) -->
+    <div id="driver-auth">
+      <h2>Via Motorista</h2>
+      <p class="mut">Entre com sua conta ou cadastre-se para dirigir em Boituva. O admin aprova antes de você ficar online.</p>
+      <div class="row auth-tabs">
+        <button class="btn ghost auth-tab on" data-auth="login">Entrar</button>
+        <button class="btn ghost auth-tab" data-auth="register">Cadastrar</button>
+      </div>
+      <div id="auth-login">
+        <label>E-mail ou telefone</label><input id="a-login" placeholder="E-mail ou telefone" autocomplete="username">
+        <label>Senha</label><input id="a-pass" type="password" placeholder="Sua senha" autocomplete="current-password">
+        <button class="btn green" id="btn-driver-login">Entrar</button>
+        <p class="mut" style="margin-top:10px"><a href="#" id="link-setup-login">Já sou cadastrado, criar minha senha</a></p>
+      </div>
+      <div id="auth-register" class="hidden">
+        <label>Nome completo</label><input id="d-name" placeholder="Ex.: Iago">
+        <label>E-mail</label><input id="d-email" type="email" placeholder="voce@email.com" autocomplete="email">
+        <label>Senha</label><input id="d-password" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+        <label>Telefone</label><input id="d-phone" placeholder="(15) 90000-0000" inputmode="tel">
+        <label>Carro (modelo)</label><input id="d-car" placeholder="Ex.: HB20 branco">
+        <label>Placa</label><input id="d-plate" placeholder="Ex.: ABC1D23">
+        <label>CPF</label><input id="d-cpf" placeholder="Somente números" inputmode="numeric">
+        <label>CNH (número, opcional)</label><input id="d-cnh" placeholder="Número da CNH (opcional)">
+        <label>Foto do rosto</label><input id="d-photo" type="file" accept="image/*">
+        <label>Foto do CRLV</label><input id="d-crlv" type="file" accept="image/*">
+        <label>Foto do carro</label><input id="d-carphoto" type="file" accept="image/*">
+        <button class="btn" id="btn-register-driver">Cadastrar motorista</button>
+      </div>
+      <div id="auth-setup" class="hidden">
+        <h3>Criar minha senha</h3>
+        <p class="mut">Para motoristas cadastrados antes do login. Confirme seu telefone e CPF para criar sua senha.</p>
+        <label>Telefone</label><input id="s-phone" placeholder="(15) 90000-0000" inputmode="tel">
+        <label>CPF</label><input id="s-cpf" placeholder="Somente números" inputmode="numeric">
+        <label>E-mail</label><input id="s-email" type="email" placeholder="voce@email.com">
+        <label>Nova senha</label><input id="s-pass" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+        <button class="btn" id="btn-setup-login">Criar senha e entrar</button>
+        <p class="mut" style="margin-top:10px"><a href="#" id="link-back-login">Voltar para entrar</a></p>
+      </div>
     </div>
-    <div class="row">
-      <input id="credit-amount" type="number" min="5" step="1" placeholder="Recarga R$ (ex.: 50)">
-      <button class="btn" id="btn-recharge">Recarregar via Pix</button>
+
+    <!-- Tela do motorista logado -->
+    <div id="driver-home" class="hidden">
+      <div class="driver-topbar">
+        <button class="icon-btn" id="btn-driver-home-icon" title="Página inicial">🏠</button>
+        <span class="pro-pill">◆ Via Pro</span>
+        <button class="icon-btn" id="btn-driver-search" title="Buscar">🔍</button>
+      </div>
+      <div class="driver-status">
+        <span id="driver-online-label">Você está offline</span>
+        <button id="driver-online-toggle" class="toggle off" aria-label="Ficar online ou offline"><span class="knob"></span></button>
+      </div>
+      <div id="driver-views">
+        <div id="view-home">
+          <div id="driver-card" class="card hidden"></div>
+          <h3>Ofertas de corrida</h3>
+          <div id="waiting-rides"><p class="mut">Nenhuma corrida esperando no momento.</p></div>
+          <h3>Minha corrida atual</h3>
+          <div id="driver-ride"><p class="mut">Nenhuma corrida em andamento.</p></div>
+        </div>
+        <div id="view-discover" class="hidden">
+          <h3>Descubra</h3>
+          <div class="card"><b>Horários de pico em Boituva</b><br><span class="mut">Manhã (6h–9h) e fim de tarde (17h–20h) costumam ter mais pedidos. Fique online perto do centro e da estação.</span></div>
+          <div class="card"><b>Via Pro</b><br><span class="mut">Motoristas com boa avaliação e muitas corridas ganham destaque nas ofertas. Mantenha seu HB20 limpo e chegue no horário.</span></div>
+          <div class="card"><b>Dica de segurança</b><br><span class="mut">Confira o nome do passageiro antes de iniciar a viagem e use o botão Compartilhar viagem.</span></div>
+        </div>
+        <div id="view-earnings" class="hidden">
+          <h3>Ganhos</h3>
+          <div id="driver-earnings"></div>
+        </div>
+        <div id="view-inbox" class="hidden">
+          <h3>Caixa de entrada</h3>
+          <div id="driver-inbox"></div>
+        </div>
+        <div id="view-wallet" class="hidden">
+          <h3>Carteira</h3>
+          <div id="driver-wallet"></div>
+          <div class="row">
+            <input id="credit-amount" type="number" min="5" step="1" placeholder="Recarga R$ (ex.: 50)">
+            <button class="btn" id="btn-recharge">Recarregar via Pix</button>
+          </div>
+          <p class="mut">A recarga é registrada no app. O valor em dinheiro vai para a sua chave Pix. O valor de cada corrida concluída é abatido do seu crédito.</p>
+        </div>
+        <div id="view-account" class="hidden">
+          <h3>Conta</h3>
+          <div id="driver-account"></div>
+        </div>
+        <div id="view-referrals" class="hidden">
+          <h3>Indicações</h3>
+          <div class="card"><b>Indique um motorista</b><br><span class="mut">Compartilhe este convite:</span><br><br><span id="invite-text">Dirija com o Via em Boituva! Baixe o app em https://via-boituva-production.up.railway.app/ e cadastre-se como motorista. Tarifa R$ 5,00 + R$ 2,00 por km.</span><br><br><button class="btn" id="btn-share-invite">Compartilhar convite</button></div>
+        </div>
+        <div id="view-help" class="hidden">
+          <h3>Ajuda</h3>
+          <div class="card"><b>Problemas com uma corrida?</b><br><span class="mut">Fale com o admin do Via (Iago) ou use os telefones de emergência: <a class="tel" href="tel:190">190 Polícia</a> • <a class="tel" href="tel:192">192 SAMU</a>.</span></div>
+          <div class="card"><b>Dicas e informações</b><br><span class="mut">Mantenha o GPS ligado enquanto estiver online, recarregue o crédito antes de aceitar corridas e avalie os passageiros.</span></div>
+        </div>
+      </div>
+      <nav class="driver-nav">
+        <button data-nav="home" class="on">🏠<span>Página inicial</span></button>
+        <button data-nav="discover">🧭<span>Descubra</span></button>
+        <button data-nav="earnings">📊<span>Ganhos</span></button>
+        <button data-nav="inbox">✉️<span>Caixa de entrada</span></button>
+        <button data-nav="menu">☰<span>Menu</span></button>
+      </nav>
+      <div id="driver-menu" class="drawer hidden">
+        <div class="drawer-head">
+          <div class="avatar" id="menu-avatar">V</div>
+          <div><b id="menu-name">Motorista</b><br><span id="menu-rating" class="mut">Novo</span></div>
+          <button class="icon-btn" id="btn-menu-close">✕</button>
+        </div>
+        <button class="menu-item" data-view="referrals">Indicações</button>
+        <button class="menu-item" data-view="discover">Descubra</button>
+        <button class="menu-item" data-view="discover">Via Pro</button>
+        <button class="menu-item" data-view="wallet">Carteira</button>
+        <button class="menu-item" data-view="account">Conta</button>
+        <button class="menu-item" data-view="help">Ajuda</button>
+        <button class="menu-item" data-view="help">Dicas e informações</button>
+        <button class="menu-item logout" id="btn-driver-logout">Sair</button>
+      </div>
     </div>
-    <h3>Corridas esperando motorista</h3>
-    <div id="waiting-rides"><p class="mut">Nenhuma corrida esperando no momento.</p></div>
-    <h3>Minha corrida atual</h3>
-    <div id="driver-ride"><p class="mut">Nenhuma corrida em andamento.</p></div>
-    <h3>Meus ganhos e extrato</h3>
-    <div id="driver-earnings"></div>
-    <h3>Cadastrar motorista</h3>
-    <label>Nome completo</label><input id="d-name" placeholder="Ex.: Iago (TESTE: use seu nome real aqui)">
-    <label>Telefone</label><input id="d-phone" placeholder="(15) 90000-0000" inputmode="tel">
-    <label>Carro (modelo)</label><input id="d-car" placeholder="Ex.: HB20 branco">
-    <label>Placa</label><input id="d-plate" placeholder="Ex.: ABC1D23">
-    <label>CPF</label><input id="d-cpf" placeholder="Somente números" inputmode="numeric">
-    <label>CNH (número, opcional)</label><input id="d-cnh" placeholder="Número da CNH (opcional)">
-    <label>Foto do rosto</label><input id="d-photo" type="file" accept="image/*">
-    <label>Foto do CRLV</label><input id="d-crlv" type="file" accept="image/*">
-    <label>Foto do carro</label><input id="d-carphoto" type="file" accept="image/*">
-    <button class="btn" id="btn-register-driver">Cadastrar motorista</button>
   </section>
 
   <!-- ============ ADMIN ============ -->
