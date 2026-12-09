@@ -149,10 +149,10 @@ async function handleApi(req, res, pathname) {
   if (m === 'POST' && pathname === '/api/drivers') {
     const b = await readBody(req);
     const cpf = String(b.cpf || '').replace(/\D/g, '');
-    if (!b.name || String(b.name).length < 2 || !b.phone || !b.carModel || !b.plate || cpf.length < 11 || !b.cnh || String(b.cnh).length < 5)
-      return sendJson(res, 400, { error: 'Nome, telefone, modelo do carro, placa, CPF (11 dígitos) e CNH são obrigatórios.' });
+    if (!b.name || String(b.name).length < 2 || !b.phone || !b.carModel || !b.plate || cpf.length < 11)
+      return sendJson(res, 400, { error: 'Nome, telefone, modelo do carro, placa e CPF (11 dígitos) são obrigatórios. CNH é opcional.' });
     const r = db.prepare(`INSERT INTO drivers (name, phone, carModel, plate, cpf, cnh, photoUrl, crlvUrl, carPhotoUrl, createdAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(b.name, b.phone, b.carModel, b.plate, b.cpf, b.cnh,
+      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(b.name, b.phone, b.carModel, b.plate, b.cpf, String(b.cnh || ''),
       saveUpload(b.photo), saveUpload(b.crlv), saveUpload(b.carPhoto), now());
     return sendJson(res, 201, db.prepare('SELECT * FROM drivers WHERE id=?').get(r.lastInsertRowid));
   }
