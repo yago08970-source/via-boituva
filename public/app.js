@@ -17,6 +17,7 @@ const fileToB64 = f => new Promise(res => {
 });
 
 let map, tileLayer, originMarker, destMarker, routeLayer, driverMarker, myRideRoute;
+let myPosMarker = null, myPosCircle = null, followMe = true, centeredOnce = false, lastPos = null, rideRouteKey = null;
 let overview = null, role = 'passenger';
 let origin = null, dest = null, myRoute = null, activeRideId = null, watchId = null;
 
@@ -53,6 +54,7 @@ function setMapTiles(dark) {
 function initMap() {
   map = L.map('map').setView(BOITUVA, 14);
   tileLayer = L.tileLayer(LIGHT_TILES, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  map.on('dragstart', () => { followMe = false; }); // arrastou o mapa: para de acompanhar o GPS
   map.on('click', async e => {
     if (role !== 'passenger') return;
     if (!origin || (origin && dest)) { origin = { lat: e.latlng.lat, lng: e.latlng.lng, label: 'Origem no mapa' }; dest = null; myRoute = null; }
@@ -71,7 +73,7 @@ async function calcRoute() {
     const r = await api(`/api/route?fromLat=${origin.lat}&fromLng=${origin.lng}&toLat=${dest.lat}&toLng=${dest.lng}`);
     myRoute = r;
     if (routeLayer) map.removeLayer(routeLayer);
-    routeLayer = L.geoJSON(r.geometry, { style: { color: '#16a34a', weight: 5 } }).addTo(map);
+    routeLayer = L.geoJSON(r.geometry, { style: { color: '#16a34a', weight: 5, dashArray: '10 8' } }).addTo(map);
     map.fitBounds(routeLayer.getBounds().pad(0.2));
     $('fare-box').classList.remove('hidden');
     $('fare-value').textContent = BRL(r.fareCents);
@@ -209,6 +211,7 @@ function renderDriverPanel() {
     <button class="btn offer-btn" onclick="acceptRide(${r.id})">Tenho interesse</button></div>`;
   }).join('') : '<p class="mut">Nenhuma corrida esperando no momento.</p>';
   const mine = overview.rides.filter(r => r.driverId === d.id && ['accepted', 'started'].includes(r.status)).sort((a, b) => b.id - a.id)[0];
+  if (mine) drawRideRoute(mine); else clearRideRoute();
   $('driver-ride').innerHTML = mine ? `<div class="card"><b>Corrida #${mine.id} — ${mine.status === 'accepted' ? 'a caminho do passageiro' : 'em andamento'}</b><br>${BRL(mine.fareCents)} • ${(mine.payment === 'pix' ? 'Pix' : 'Dinheiro')}<br>
     <button class="btn green" onclick="advanceRide(${mine.id},'${mine.status === 'accepted' ? 'start' : 'complete'}')">${mine.status === 'accepted' ? 'Iniciar viagem' : 'Concluir — abater do crédito'}</button>
     <button class="btn ghost" onclick="cancelRide(${mine.id})">Cancelar</button></div>` : '<p class="mut">Nenhuma corrida em andamento.</p>';
@@ -320,6 +323,11 @@ document.querySelectorAll('.driver-nav button').forEach(b => b.addEventListener(
 document.querySelectorAll('#driver-menu .menu-item[data-view]').forEach(b => b.addEventListener('click', () => showDriverView(b.dataset.view)));
 $('btn-menu-close').addEventListener('click', () => $('driver-menu').classList.add('hidden'));
 $('btn-driver-home-icon').addEventListener('click', () => showDriverView('home'));
+$('btn-recenter').addEventListener('click', () => {
+  followMe = true;
+  if (lastPos) { map.setView([lastPos.lat, lastPos.lng], 16); centeredOnce = true; }
+  else if (driverSession) { startGps(); toast('Buscando sua localização…'); }
+});
 $('btn-driver-search').addEventListener('click', () => { toast('Busca: digite um endereço na aba Passageiro para ver a rota.'); });
 $('btn-driver-logout').addEventListener('click', () => { stopGps(); clearDriverSession(); applyDriverAuth(); toast('Você saiu da conta de motorista.'); });
 $('btn-share-invite').addEventListener('click', () => {
@@ -332,10 +340,37 @@ $('btn-tariff').addEventListener('click', async () => {
   await api('/api/settings/tariff', 'POST', { baseCents: Math.round(b * 100), perKmCents: Math.round(k * 100) });
   toast('Tarifa atualizada.'); refresh();
 });
+// ---- GPS do motorista no mapa (estilo Uber Driver): ponto azul, centraliza e acompanha ----
+function showMyPosition(lat, lng, acc) {
+  lastPos = { lat, lng };
+  const icon = L.divIcon({ html: '<div class="gps-dot"></div>', className: '', iconSize: [20, 20], iconAnchor: [10, 10] });
+  if (!myPosMarker) {
+    myPosMarker = L.marker([lat, lng], { icon }).addTo(map).bindPopup('Você está aqui');
+    if (acc) myPosCircle = L.circle([lat, lng], { radius: acc, color: '#2563eb', weight: 1, fillColor: '#2563eb', fillOpacity: 0.12 }).addTo(map);
+  } else {
+    myPosMarker.setLatLng([lat, lng]);
+    if (myPosCircle) myPosCircle.setLatLng([lat, lng]).setRadius(acc || 50);
+  }
+  if (!centeredOnce) { map.setView([lat, lng], 16); centeredOnce = true; }
+  else if (followMe) { map.panTo([lat, lng]); }
+}
+function clearRideRoute() { if (myRideRoute) { map.removeLayer(myRideRoute); myRideRoute = null; } rideRouteKey = null; }
+// Linha TRACEJADA do embarque até o desembarque na corrida ativa do motorista.
+async function drawRideRoute(ride) {
+  const key = ride.id + ':' + ride.status;
+  if (key === rideRouteKey) return;
+  rideRouteKey = key;
+  clearRideRoute(); rideRouteKey = key;
+  try {
+    const r = await api(`/api/route?fromLat=${ride.fromLat}&fromLng=${ride.fromLng}&toLat=${ride.toLat}&toLng=${ride.toLng}`);
+    myRideRoute = L.geoJSON(r.geometry, { style: { color: '#16a34a', weight: 5, dashArray: '10 8' } }).addTo(map);
+    map.fitBounds(myRideRoute.getBounds().pad(0.2));
+  } catch (e) { /* sem conexão com o roteador: mantém só os marcadores */ }
+}
 function startGps() {
   const id = driverSession ? driverSession.id : null; if (!id || !navigator.geolocation || watchId !== null) return;
-  const send = p => api(`/api/drivers/${id}/location`, 'POST', { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => {});
-  watchId = navigator.geolocation.watchPosition(send, () => toast('GPS negado: use o seletor de posição no mapa (teste).'), { enableHighAccuracy: true });
+  const send = p => { showMyPosition(p.coords.latitude, p.coords.longitude, p.coords.accuracy); api(`/api/drivers/${id}/location`, 'POST', { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => {}); };
+  watchId = navigator.geolocation.watchPosition(send, () => toast('GPS negado: permita a localização para ver você no mapa.'), { enableHighAccuracy: true });
   navigator.geolocation.getCurrentPosition(send, () => {});
 }
 function stopGps() { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
