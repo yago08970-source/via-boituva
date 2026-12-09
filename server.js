@@ -15,7 +15,15 @@ const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const UPLOADS = path.join(ROOT, 'uploads');
 
-const db = new DatabaseSync(path.join(ROOT, 'via.db'));
+// Banco: via.db (SQLite). No Railway, use o volume persistente quando existir:
+// VIA_DB_PATH aponta o arquivo, ou RAILWAY_VOLUME_MOUNT_PATH (definido pelo
+// Railway ao anexar um volume, ex.: /data) + '/via.db'. Sem volume, usa ./via.db
+// — mas aí cada redeploy apaga o banco, porque o disco do Railway é efêmero.
+const DB_PATH = process.env.VIA_DB_PATH
+  || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'via.db') : null)
+  || path.join(ROOT, 'via.db');
+if (process.env.RAILWAY_VOLUME_MOUNT_PATH) fs.mkdirSync(process.env.RAILWAY_VOLUME_MOUNT_PATH, { recursive: true });
+const db = new DatabaseSync(DB_PATH);
 db.exec(`
 CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id=1), baseCents INTEGER NOT NULL DEFAULT 500, perKmCents INTEGER NOT NULL DEFAULT 200);
 INSERT OR IGNORE INTO settings (id, baseCents, perKmCents) VALUES (1, 500, 200);
