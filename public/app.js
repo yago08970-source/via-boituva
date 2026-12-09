@@ -43,12 +43,12 @@ function clearDriverSession() {
 }
 function sessionDriver() { return overview && driverSession ? overview.drivers.find(d => d.id === driverSession.id) || null : null; }
 
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const DARK_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'; // mapa escuro sem chave de API (o CARTO passou a exigir API key e quebrou)
 const LIGHT_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 function setMapTiles(dark) {
   if (!map) return;
   if (tileLayer) map.removeLayer(tileLayer);
-  tileLayer = L.tileLayer(dark ? DARK_TILES : LIGHT_TILES, { maxZoom: 19, attribution: dark ? '© OpenStreetMap © CARTO' : '© OpenStreetMap' }).addTo(map);
+  tileLayer = L.tileLayer(dark ? DARK_TILES : LIGHT_TILES, { maxZoom: 19, attribution: dark ? '© Esri, © OpenStreetMap' : '© OpenStreetMap' }).addTo(map);
 }
 
 function initMap() {
