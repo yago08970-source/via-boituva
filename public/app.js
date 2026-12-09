@@ -18,6 +18,7 @@ const fileToB64 = f => new Promise(res => {
 
 let map, tileLayer, originMarker, destMarker, routeLayer, driverMarker, myRideRoute;
 let myPosMarker = null, myPosCircle = null, followMe = true, centeredOnce = false, lastPos = null, rideRouteKey = null;
+let seenOffers = new Set(), lastWaitingKey = '';
 let overview = null, role = 'passenger';
 let origin = null, dest = null, myRoute = null, activeRideId = null, watchId = null;
 
@@ -174,6 +175,7 @@ function showDriverView(v) {
 function renderDriverPanel() {
   const d = sessionDriver();
   if (!d) {
+    lastWaitingKey = ''; seenOffers.clear();
     ['driver-card', 'driver-earnings', 'driver-wallet', 'driver-account', 'driver-inbox'].forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
     const w = $('waiting-rides'); if (w) w.innerHTML = '<p class="mut">Nenhuma corrida esperando no momento.</p>';
     const r = $('driver-ride'); if (r) r.innerHTML = '<p class="mut">Nenhuma corrida em andamento.</p>';
@@ -195,10 +197,18 @@ function renderDriverPanel() {
   $('driver-inbox').innerHTML = inbox.length ? inbox.map(r => `<div class="card">#${r.id} — ${r.status} • ${BRL(r.fareCents)} • ${r.distanceKm.toFixed(1)} km</div>`).join('') : '<p class="mut">Nenhuma mensagem por aqui.</p>';
   // Ofertas de corrida (cartão escuro estilo Uber Driver)
   const waiting = overview.rides.filter(r => r.status === 'searching');
-  $('waiting-rides').innerHTML = waiting.length ? waiting.map(r => {
+  const wk = waiting.map(r => r.id).join(',');
+  const fresh = waiting.filter(r => !seenOffers.has(r.id));
+  waiting.forEach(r => seenOffers.add(r.id));
+  [...seenOffers].forEach(id => { if (!waiting.some(r => r.id === id)) seenOffers.delete(id); });
+  if (fresh.length && d.online) ringOffer();
+  if (wk !== lastWaitingKey) {
+    lastWaitingKey = wk;
+    $('waiting-rides').innerHTML = waiting.length ? waiting.map(r => {
     const p = overview.passengers.find(x => x.id === r.passengerId);
     const perKm = r.distanceKm > 0 ? r.fareCents / 100 / r.distanceKm : 0;
     const leg2Min = Math.max(1, Math.round(r.distanceKm / 28 * 60));
+    const done = overview.rides.filter(x => x.passengerId === r.passengerId && x.status === 'completed').length;
     let leg1 = '';
     if (d.lat && d.lng) {
       const km1 = haversineKm(d.lat, d.lng, r.fromLat, r.fromLng);
@@ -207,12 +217,14 @@ function renderDriverPanel() {
       leg1 = `<div class="leg">📍 <b>${r.fromLabel || 'Origem'}</b></div>`;
     }
     return `<div class="offer-card"><div class="offer-head"><span class="offer-cat">👤 Via</span><button class="offer-close" onclick="this.closest('.offer-card').remove()">✕</button></div>
+    <div class="offer-timer"><div class="offer-timer-fill"></div></div>
     <div class="offer-price">${BRL(r.fareCents)}</div>
     <div class="offer-perkm">Est. de R$ ${perKm.toFixed(2).replace('.', ',')}/km</div>
     <div class="offer-legs">${leg1}<div class="leg">⏱ ${leg2Min} min (${r.distanceKm.toFixed(1)} km)<br><b>${r.toLabel || 'Destino'}</b></div></div>
-    <div class="mut" style="color:#aaa">${p ? p.name : 'Passageiro'} • Corrida #${r.id} • ${(r.payment === 'pix' ? 'Pix' : 'Dinheiro')}</div>
+    <div class="mut" style="color:#aaa">${p ? p.name : 'Passageiro'} • ${done ? '⭐ ' + done + ' corrida(s) concluída(s)' : '⭐ Novo passageiro'} • Corrida #${r.id} • ${(r.payment === 'pix' ? 'Pix' : 'Dinheiro')}</div>
     <button class="btn offer-btn" onclick="acceptRide(${r.id})">Tenho interesse</button></div>`;
   }).join('') : '<p class="mut">Nenhuma corrida esperando no momento.</p>';
+  }
   const mine = overview.rides.filter(r => r.driverId === d.id && ['accepted', 'started'].includes(r.status)).sort((a, b) => b.id - a.id)[0];
   if (mine) drawRideRoute(mine); else clearRideRoute();
   $('driver-ride').innerHTML = mine ? `<div class="card"><b>Corrida #${mine.id} — ${mine.status === 'accepted' ? 'a caminho do passageiro' : 'em andamento'}</b><br>${BRL(mine.fareCents)} • ${(mine.payment === 'pix' ? 'Pix' : 'Dinheiro')}<br>
@@ -290,18 +302,21 @@ document.querySelectorAll('.auth-tab').forEach(b => b.addEventListener('click', 
 $('link-setup-login').addEventListener('click', e => { e.preventDefault(); $('auth-login').classList.add('hidden'); $('auth-register').classList.add('hidden'); $('auth-setup').classList.remove('hidden'); });
 $('link-back-login').addEventListener('click', e => { e.preventDefault(); $('auth-setup').classList.add('hidden'); $('auth-login').classList.remove('hidden'); });
 $('btn-driver-login').addEventListener('click', async () => {
+  unlockAudio();
   try {
     const d = await api('/api/drivers/login', 'POST', { login: $('a-login').value.trim(), password: $('a-pass').value });
     saveDriverSession(d); toast('Bem-vindo, ' + d.name + '!'); applyDriverAuth(); startGps(); refresh();
   } catch (e) { toast(e.message); }
 });
 $('btn-setup-login').addEventListener('click', async () => {
+  unlockAudio();
   try {
     const d = await api('/api/drivers/setup-login', 'POST', { phone: $('s-phone').value.trim(), cpf: $('s-cpf').value.trim(), email: $('s-email').value.trim(), password: $('s-pass').value });
     saveDriverSession(d); toast('Senha criada! Bem-vindo, ' + d.name + '!'); applyDriverAuth(); startGps(); refresh();
   } catch (e) { toast(e.message); }
 });
 $('btn-register-driver').addEventListener('click', async () => {
+  unlockAudio();
   try {
     const d = await api('/api/drivers', 'POST', { name: $('d-name').value.trim(), email: $('d-email').value.trim(), password: $('d-password').value, phone: $('d-phone').value.trim(), carModel: $('d-car').value.trim(), plate: $('d-plate').value.trim().toUpperCase(), cpf: $('d-cpf').value.trim(), cnh: $('d-cnh').value.trim(), photo: await fileToB64($('d-photo').files[0]), crlv: await fileToB64($('d-crlv').files[0]), carPhoto: await fileToB64($('d-carphoto').files[0]) });
     saveDriverSession(d); toast('Motorista cadastrado! Aguardando aprovação do admin.'); applyDriverAuth(); refresh();
@@ -309,6 +324,7 @@ $('btn-register-driver').addEventListener('click', async () => {
 });
 // ---- motorista logado: online/offline, recarga, navegação, menu ----
 $('driver-online-toggle').addEventListener('click', async () => {
+  unlockAudio();
   if (!driverSession) return;
   const d = sessionDriver(); if (!d) return;
   const online = !d.online;
@@ -374,6 +390,18 @@ async function drawRideRoute(ride) {
     map.fitBounds(myRideRoute.getBounds().pad(0.2));
   } catch (e) { /* sem conexão com o roteador: mantém só os marcadores */ }
 }
+// ---- toque de oferta estilo Uber Driver: som + vibração quando chega corrida ----
+let audioCtx = null;
+function unlockAudio() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) {} }
+function beep(freq, t0, dur) { if (!audioCtx) return; const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g).connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.05); }
+function ringOffer() {
+  unlockAudio();
+  if (navigator.vibrate) navigator.vibrate([350, 150, 350, 150, 500]);
+  if (!audioCtx) return;
+  const play = t0 => [0, 0.35, 0.7].forEach((dd, i) => beep(i === 2 ? 880 : 660, t0 + dd, 0.28));
+  play(audioCtx.currentTime + 0.05);
+  setTimeout(() => { if (audioCtx) play(audioCtx.currentTime + 0.05); }, 1300);
+}
 function startGps() {
   const id = driverSession ? driverSession.id : null; if (!id || !navigator.geolocation || watchId !== null) return;
   const send = p => { showMyPosition(p.coords.latitude, p.coords.longitude, p.coords.accuracy); api(`/api/drivers/${id}/location`, 'POST', { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => {}); };
@@ -387,5 +415,5 @@ loadDriverSession();
 initMap();
 if (role === 'driver') applyDriverAuth();
 refresh();
-setInterval(() => { if (activeRideId || role === 'passenger') refresh(); }, 4000);
+setInterval(() => { const sd = driverSession ? sessionDriver() : null; if (activeRideId || role === 'passenger' || (sd && sd.online)) refresh(); }, 4000);
 setInterval(refresh, 15000);
