@@ -36,7 +36,13 @@ img.doc{width:64px;height:64px;object-fit:cover;border-radius:8px;margin:2px;cur
 .sb-text{flex:1;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sb-text.dim{color:#888;font-weight:500}
 .sb-divider{height:1px;background:#ddd;margin-left:20px}
-.sb-gps,.sb-clear{flex:none;padding:4px 10px;font-size:13px}
+.sb-row .btn{width:auto;flex:none;margin-top:0;padding:6px 10px}
+.sb-input{flex:1;border:0;background:transparent;font-size:15px;font-weight:600;outline:none;padding:0;min-width:0;color:#111}
+.sb-input::placeholder{color:#888;font-weight:500}
+.suggest{background:#fff;border:1px solid #ddd;border-radius:12px;margin-top:6px;overflow:hidden}
+.suggest-item{padding:12px;font-size:14px;border-bottom:1px solid #eee;cursor:pointer}
+.suggest-item:last-child{border-bottom:0}
+.suggest-item:active{background:#f3f4f6}
 .hint{font-size:12px;margin:4px 0 8px}
 .fare-option{border:2px solid #16a34a}
 .fare-option .big{font-size:28px}

@@ -29,9 +29,10 @@
     <div class="search-bar">
       <div class="sb-row"><span class="sb-dot from"></span><span id="route-from-label" class="sb-text dim">Minha localização</span><button class="btn ghost sb-gps" id="btn-gps">📍 GPS</button></div>
       <div class="sb-divider"></div>
-      <div class="sb-row"><span class="sb-dot to"></span><span id="route-to-label" class="sb-text dim">Para onde vamos?</span><button class="btn ghost sb-clear" id="btn-clear">✕</button></div>
+      <div class="sb-row"><span class="sb-dot to"></span><input id="dest-input" class="sb-input" placeholder="Para onde vamos? Digite o endereço" autocomplete="off"><button class="btn ghost sb-clear" id="btn-clear">✕</button></div>
     </div>
-    <p class="mut hint">Toque no mapa: 1º toque marca a origem, 2º o destino. Preço: <b>R$ 5,00 + R$ 2,00 por km</b>.</p>
+    <div id="dest-suggest" class="suggest hidden"></div>
+    <p class="mut hint">Digite o endereço ou toque no mapa: 1º toque marca a origem, 2º o destino. Preço: <b>R$ 5,00 + R$ 2,00 por km</b>.</p>
     <div id="fare-box" class="card fare-option hidden"><div class="big" id="fare-value">—</div><div id="fare-detail" class="mut"></div><div id="route-source" class="mut"></div></div>
     <label>Quem está pedindo?</label>
     <select id="passenger-select"><option value="">— cadastre-se abaixo ou escolha —</option></select>

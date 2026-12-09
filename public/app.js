@@ -58,9 +58,9 @@ function initMap() {
   map.on('dragstart', () => { followMe = false; }); // arrastou o mapa: para de acompanhar o GPS
   map.on('click', async e => {
     if (role !== 'passenger') return;
-    if (!origin || (origin && dest)) { origin = { lat: e.latlng.lat, lng: e.latlng.lng, label: 'Origem no mapa' }; dest = null; myRoute = null; }
-    else dest = { lat: e.latlng.lat, lng: e.latlng.lng, label: 'Destino no mapa' };
-    drawPoints();
+    if (!origin || (origin && dest)) { origin = { lat: e.latlng.lat, lng: e.latlng.lng, label: 'Origem no mapa' }; dest = null; myRoute = null; labelPoint('origin'); }
+    else { dest = { lat: e.latlng.lat, lng: e.latlng.lng, label: 'Destino no mapa' }; labelPoint('dest'); }
+    drawPoints(); $('dest-suggest').classList.add('hidden');
     if (origin && dest) await calcRoute();
   });
 }
@@ -68,9 +68,18 @@ function drawPoints() {
   [originMarker, destMarker].forEach(m => m && map.removeLayer(m));
   if (origin) originMarker = L.marker([origin.lat, origin.lng]).addTo(map).bindPopup('Origem').openPopup();
   if (dest) destMarker = L.marker([dest.lat, dest.lng]).addTo(map).bindPopup('Destino').openPopup();
-  const fl = $('route-from-label'), tl = $('route-to-label');
+  const fl = $('route-from-label'), di = $('dest-input');
   if (fl) { fl.textContent = origin ? (origin.label || 'Origem marcada') : 'Minha localização'; fl.classList.toggle('dim', !origin); }
-  if (tl) { tl.textContent = dest ? (dest.label || 'Destino marcado') : 'Para onde vamos?'; tl.classList.toggle('dim', !dest); }
+  if (di) { if (dest) di.value = dest.label || ''; else if (document.activeElement !== di) di.value = ''; }
+}
+// ---- endereços (busca e endereço real do ponto, via OpenStreetMap/Nominatim) ----
+const NOM = 'https://nominatim.openstreetmap.org';
+const shortAddr = d => { const a = d.address || {}; const road = [a.road, a.house_number].filter(Boolean).join(', '); const area = a.suburb || a.neighbourhood || a.city_district || ''; const city = a.city || a.town || a.municipality || ''; return [road || (d.display_name || '').split(',')[0], area, city].filter(Boolean).join(', ') || (d.display_name || '').split(',').slice(0, 3).join(','); };
+async function geocode(q) { const r = await fetch(`${NOM}/search?format=jsonv2&limit=5&countrycodes=br&viewbox=-47.95,-23.15,-47.45,-23.45&bounded=1&accept-language=pt-BR&q=${encodeURIComponent(q)}`); return r.json(); }
+async function reverseGeocode(lat, lng) { const r = await fetch(`${NOM}/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=pt-BR`); return r.json(); }
+async function labelPoint(which) {
+  const pt = which === 'dest' ? dest : origin; if (!pt) return;
+  try { const d = await reverseGeocode(pt.lat, pt.lng); const s = shortAddr(d); if (s) { pt.label = s; drawPoints(); } } catch (e) {}
 }
 async function calcRoute() {
   try {
@@ -269,10 +278,34 @@ $('btn-gps').addEventListener('click', () => {
   if (!navigator.geolocation) return toast('GPS não disponível neste aparelho.');
   navigator.geolocation.getCurrentPosition(p => {
     origin = { lat: p.coords.latitude, lng: p.coords.longitude, label: 'Minha localização' };
-    map.setView([origin.lat, origin.lng], 15); drawPoints(); toast('Origem definida na sua localização.');
+    map.setView([origin.lat, origin.lng], 15); drawPoints(); labelPoint('origin'); toast('Origem definida na sua localização.');
   }, () => toast('Permita o GPS para usar sua localização. Toque no mapa para marcar a origem.'));
 });
-$('btn-clear').addEventListener('click', () => { origin = dest = null; myRoute = null; if (routeLayer) map.removeLayer(routeLayer); drawPoints(); $('fare-box').classList.add('hidden'); $('btn-request').disabled = true; });
+$('btn-clear').addEventListener('click', () => { origin = dest = null; myRoute = null; if (routeLayer) map.removeLayer(routeLayer); drawPoints(); $('fare-box').classList.add('hidden'); $('btn-request').disabled = true; $('dest-input').value = ''; $('dest-suggest').classList.add('hidden'); });
+// ---- busca de endereço no destino (digita, escolhe, vira o destino) ----
+let destTimer = null;
+$('dest-input').addEventListener('input', () => {
+  const q = $('dest-input').value.trim();
+  clearTimeout(destTimer);
+  if (q.length < 3) { $('dest-suggest').classList.add('hidden'); return; }
+  destTimer = setTimeout(async () => {
+    try {
+      const list = await geocode(q);
+      const box = $('dest-suggest');
+      if (!list.length) { box.innerHTML = '<div class="suggest-item">Nenhum endereço encontrado. Toque no mapa para marcar.</div>'; box.classList.remove('hidden'); return; }
+      box.innerHTML = list.map((d, i) => `<div class="suggest-item" data-i="${i}">📍 ${shortAddr(d)}</div>`).join('');
+      box.classList.remove('hidden');
+      box.querySelectorAll('.suggest-item[data-i]').forEach(el => el.addEventListener('click', () => {
+        const d = list[+el.dataset.i];
+        dest = { lat: +d.lat, lng: +d.lon, label: shortAddr(d) };
+        box.classList.add('hidden'); drawPoints();
+        if (!origin) toast('Agora marque a origem: toque no mapa ou use o GPS.');
+        else calcRoute();
+      }));
+    } catch (e) { /* sem internet: marca o destino tocando no mapa */ }
+  }, 400);
+});
+$('dest-input').addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('dest-suggest').querySelector('.suggest-item[data-i]'); if (first) first.click(); } });
 $('btn-request').addEventListener('click', async () => {
   const pid = +$('passenger-select').value;
   if (!pid) return toast('Escolha ou cadastre o passageiro.');
